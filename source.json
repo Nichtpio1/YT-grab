@@ -10,18 +10,18 @@
       "bundleIdentifier": "com.ytgrab.app",
       "developerName": "Nichtpio1",
       "subtitle": "Save YouTube videos and music",
-      "localizedDescription": "Download YouTube videos (MP4) and audio (M4A) with yt-dlp, whole playlists too, optionally joined into one file.",
+      "localizedDescription": "Download YouTube videos (MP4) and audio (M4A) with yt-dlp, whole playlists too, optionally joined into one file. With a built-in YouTube: feeds, search, Shorts, and your own recommendations after signing in.",
       "iconURL": "https://raw.githubusercontent.com/Nichtpio1/YT-grab/main/ios/Resources/AppIcon.png",
       "tintColor": "#EE3849",
       "category": "utilities",
       "versions": [
         {
-          "version": "1.0",
-          "buildVersion": "1",
-          "date": "2026-12-20T13:49:50Z",
-          "localizedDescription": "First iPhone / iPad version of YT Grab (beta).\n\n- Paste a YouTube link: video as MP4 (up to 1080p) or audio as M4A\n- Whole playlists, optionally joined into one video or one audio file\n- Title, artist and cover added to the files\n- Downloads are in the Files tab and in the Files app (On My iPhone \u203a YT Grab); videos can also go to Photos\n\nInstall the IPA with SideStore (or add the source: https://raw.githubusercontent.com/Nichtpio1/YT-grab/main/source.json).\nWhat was tested: the app starts in the iOS simulator, its built-in yt-dlp and YouTube's JavaScript check run, joining clips works (on macOS), and a video download was tried and worked on a real iPhone. Keep the app open while it downloads: iOS pauses apps in the background after a short time.",
-          "downloadURL": "https://github.com/Nichtpio1/YT-grab/releases/download/v1.0b1/YT-Grab.ipa",
-          "size": 24250472,
+          "version": "1.0.2",
+          "buildVersion": "2",
+          "date": "2026-12-20T14:20:57Z",
+          "localizedDescription": "New in this beta: a built-in YouTube tab.\n\n- Home, Shorts, Music, Gaming, News, Sports, Podcasts and Live feeds, and search with suggestions\n- Sign in with your Google account (you type a code on Google's own page; YT Grab never sees your password) to get your own For you, Subscriptions and History\n- Videos play in the app with Up next, autoplay, a quality choice, fullscreen and picture in picture\n- Shorts play full screen: swipe up and down, they loop\n- Download on any video or Short sends it to the Download tab\n\nStill here: paste a YouTube link to save the video as MP4 (up to 1080p) or the audio as M4A, whole playlists too (optionally joined into one file). Downloads are in the Files tab and in the Files app (On My iPhone \u203a YT Grab).\n\nInstall the IPA with SideStore, or add the source: https://raw.githubusercontent.com/Nichtpio1/YT-grab/main/source.json\nWhat was tested: the downloader worked on a real iPhone (earlier beta). The YouTube tab is the same as in the Windows app, where feeds, playback, Shorts and the sign-in code were tested; on iPhone it has only been built, not tried yet. Keep the app open while it downloads: iOS pauses apps in the background after a short time.",
+          "downloadURL": "https://github.com/Nichtpio1/YT-grab/releases/download/v1.0b2/YT-Grab.ipa",
+          "size": 24513509,
           "minOSVersion": "16.0"
         }
       ],
