@@ -42,6 +42,7 @@ struct Video: Identifiable, Hashable {
     var published = ""
     var live = false
     var short = false
+    var avatar = ""        // the channel's picture, when YouTube sends one
 
     init(id: String, title: String) {
         self.id = id
@@ -51,6 +52,9 @@ struct Video: Identifiable, Hashable {
     var url: String { short ? "https://www.youtube.com/shorts/\(id)" : "https://www.youtube.com/watch?v=\(id)" }
     var thumb: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
     var meta: String { [views, published].filter { !$0.isEmpty }.joined(separator: " · ") }
+    /// "channel · views · date", the line under a card's title
+    var byline: String { [channel, views, published].filter { !$0.isEmpty }.joined(separator: " · ") }
+    var avatarURL: URL? { avatar.isEmpty ? nil : URL(string: avatar) }
     var isShort: Bool { short || length == "SHORT" }
 }
 
@@ -73,6 +77,14 @@ struct Streams {
     var hls: URL?          // YouTube's HLS list: every quality, what AVPlayer plays natively
     var muxed: URL?        // a direct link with picture and sound (360p), when there is no HLS list
     var ua = ""
+}
+
+/// what the watch page shows under the title (from the same answer as "up next")
+struct WatchInfo {
+    var avatar = ""
+    var subs = ""
+    var date = ""
+    var likes = ""
 }
 
 struct SignInCode {
@@ -139,6 +151,32 @@ private func isVideoId(_ s: String?) -> Bool {
         (c.value >= 48 && c.value <= 57) || (c.value >= 65 && c.value <= 90) || (c.value >= 97 && c.value <= 122)
             || c == "_" || c == "-"
     }
+}
+
+/// the biggest picture of a thumbnails / sources list, as a full https link
+func ytPic(_ list: Any?) -> String {
+    guard let a = list as? [Any] else { return "" }
+    for t in a.reversed() {
+        if let u = (t as? [String: Any])?["url"] as? String, !u.isEmpty {
+            return u.hasPrefix("//") ? "https:" + u : u
+        }
+    }
+    return ""
+}
+
+/// the channel picture somewhere inside a video's renderer
+func ytAvatar(_ o: Any?) -> String {
+    for a in findAll(o, "avatarViewModel") {
+        let u = ytPic(jget(a, "image", "sources"))
+        if !u.isEmpty { return u }
+    }
+    for key in ["channelThumbnailWithLinkRenderer", "channelThumbnail"] {
+        for a in findAll(o, key) {
+            let u = ytPic(jget(a, "thumbnail", "thumbnails") ?? a["thumbnails"])
+            if !u.isEmpty { return u }
+        }
+    }
+    return ""
 }
 
 private func isDuration(_ s: String) -> Bool {
@@ -237,6 +275,7 @@ enum YT {
             if (jget(b, "metadataBadgeRenderer", "style") as? String) == "BADGE_STYLE_TYPE_LIVE_NOW" { v.live = true }
         }
         if v.views.lowercased().contains("watching") { v.live = true }
+        v.avatar = ytAvatar(r)
         return v
     }
 
@@ -246,7 +285,17 @@ enum YT {
         let meta = (jget(l, "metadata", "lockupMetadataViewModel") as? [String: Any]) ?? [:]
         var v = Video(id: vid, title: ytText(meta["title"]))
         var rows = (jget(meta, "metadata", "contentMetadataViewModel", "metadataRows") as? [Any]) ?? []
-        if rows.count == 1 { rows.insert([String: Any](), at: 0) }   // a channel's own page: only views and date
+        if rows.count == 1 {
+            let parts = (jget(rows[0], "metadataParts") as? [Any]) ?? []
+            let first = ytText(jget(parts.first, "text")).lowercased()
+            if ["view", "watching", "ago"].contains(where: { first.contains($0) }) {
+                rows.insert([String: Any](), at: 0)   // a channel's own page: only views and date
+            } else {                                   // one row: channel · views · date
+                let a: [String: Any] = ["metadataParts": Array(parts.prefix(1))]
+                let b: [String: Any] = ["metadataParts": Array(parts.dropFirst())]
+                rows = [a, b]
+            }
+        }
         for (i, row) in rows.prefix(2).enumerated() {
             let parts = (jget(row, "metadataParts") as? [Any]) ?? []
             if i == 0, let p = parts.first {
@@ -268,6 +317,7 @@ enum YT {
         for ep in findAll(meta["metadata"], "browseEndpoint") + findAll(meta["image"], "browseEndpoint") {
             if let b = ep["browseId"] as? String, b.hasPrefix("UC") { v.channelId = b; break }
         }
+        v.avatar = ytAvatar(meta["image"])
         return v
     }
 
@@ -455,12 +505,31 @@ enum YT {
 
     /// "up next" for a video (the column next to the player on the website)
     static func related(_ id: String) async throws -> [Video] {
+        try await watchNext(id).videos
+    }
+
+    /// "up next" plus the channel picture, subscribers, date and likes of the video
+    static func watchNext(_ id: String) async throws -> (videos: [Video], info: WatchInfo) {
         let root = try await post("next", .web, ["videoId": id])
         let col = jget(root, "contents", "twoColumnWatchNextResults", "secondaryResults", "secondaryResults")
         var vids: [Video] = []
         var seen: Set<String> = [id]
         collect(col ?? root, &vids, &seen)
-        return vids
+        var info = WatchInfo()
+        if let own = findAll(root, "videoOwnerRenderer").first {
+            info.avatar = ytPic(jget(own, "thumbnail", "thumbnails"))
+            info.subs = ytText(own["subscriberCountText"])
+        }
+        info.date = ytText(findAll(root, "relativeDateText").first)
+        if info.date.isEmpty { info.date = ytText(findAll(root, "dateText").first) }
+        for b in findAll(root, "likeButtonViewModel") {
+            if let t = jget(b, "toggleButtonViewModel", "toggleButtonViewModel", "defaultButtonViewModel",
+                            "buttonViewModel", "title") as? String, !t.isEmpty {
+                info.likes = t
+                break
+            }
+        }
+        return (vids, info)
     }
 
     /// what YouTube suggests for a few typed letters
