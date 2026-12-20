@@ -20,12 +20,13 @@ print(json.dumps({
         'developerName': 'Nichtpio1',
         'subtitle': 'Save YouTube videos and music',
         'localizedDescription': 'Download YouTube videos (MP4) and audio (M4A) with yt-dlp, whole playlists too, '
-                                'optionally joined into one file.',
+                                'optionally joined into one file. With a built-in YouTube: feeds, search, Shorts, '
+                                'and your own recommendations after signing in.',
         'iconURL': f'{raw}/ios/Resources/AppIcon.png',
         'tintColor': '#EE3849',
         'category': 'utilities',
         'versions': [{
-            'version': '1.0',
+            'version': f'1.0.{beta}',   # a new version number for every beta, so SideStore offers the update
             'buildVersion': beta,
             'date': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'localizedDescription': notes,
