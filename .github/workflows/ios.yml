@@ -1,0 +1,119 @@
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      DIAG: ${{ github.workspace }}/diag
+      HOST_PY: python3.13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Version
+        id: ver
+        run: |
+          mkdir -p "$DIAG"
+          last=$(git tag -l 'v1.0b*' | sed 's/v1.0b//' | sort -n | tail -1)
+          n=$(( ${last:-0} + 1 ))
+          echo "beta=$n" >> "$GITHUB_OUTPUT"
+          echo "tag=v1.0b$n" >> "$GITHUB_OUTPUT"
+          echo "run ${{ github.run_id }} commit ${GITHUB_SHA::7} -> v1.0b$n ($(date -u))" > "$DIAG/run.txt"
+          xcodebuild -version >> "$DIAG/run.txt"
+
+      - name: Cache Python for iOS
+        uses: actions/cache@v4
+        with:
+          path: ios/build/python-support
+          key: python-ios-3.13-b19
+
+      - name: Check the engine with JavaScriptCore (macOS)
+        continue-on-error: true
+        run: |
+          python3.13 -m pip install --quiet --no-deps yt-dlp yt-dlp-ejs certifi mutagen
+          python3.13 ios/ci/engine_check.py ios/python "$RUNNER_TEMP/engine" 2>&1 | tee "$DIAG/engine-check.txt"
+          exit ${PIPESTATUS[0]}
+
+      - name: Check joining with AVFoundation (macOS)
+        continue-on-error: true
+        run: |
+          swiftc -O ios/Sources/MediaJoin.swift ios/ci/joincheck/main.swift -o "$RUNNER_TEMP/joincheck" 2>&1 | tee "$DIAG/joincheck-build.txt"
+          "$RUNNER_TEMP/joincheck" ios/ci/samples "$RUNNER_TEMP/joinout" 2>&1 | tee "$DIAG/joincheck.txt"
+          exit ${PIPESTATUS[0]}
+
+      - name: Build for iPhone
+        run: |
+          chmod +x ios/build.sh
+          set -o pipefail
+          ios/build.sh iphoneos 1.0 ${{ steps.ver.outputs.beta }} 2>&1 | tee "$DIAG/build-device.txt" || {
+            grep -E 'error:|warning: actool' "$DIAG/build-device.txt" | head -20 | sed 's/^/::error::/'; exit 1; }
+
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          ios/build.sh iphonesimulator 1.0 ${{ steps.ver.outputs.beta }} 2>&1 | tee "$DIAG/build-sim.txt" || {
+            grep -E 'error:' "$DIAG/build-sim.txt" | head -20 | sed 's/^/::error::/'; exit 1; }
+
+      - name: Test in the simulator
+        id: sim
+        timeout-minutes: 20
+        run: |
+          bash ios/ci/sim_test.sh "$DIAG"
+          echo "gate=$(cat "$DIAG/autotest.json.gate" 2>/dev/null || echo fail)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: YT-Grab-ipa
+          path: ios/build/YT-Grab.ipa
+
+      - name: Publish diagnostics
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "result: ${{ job.status }}" >> "$DIAG/run.txt"
+          cp ios/build/YT-Grab.ipa "$DIAG/" 2>/dev/null || true
+          gh release view ci-diagnostics >/dev/null 2>&1 || \
+            gh release create ci-diagnostics --prerelease --target main --title "CI diagnostics" \
+              --notes "Logs and screenshots of the latest iOS build. Not a release: use the newest v1.0b* release."
+          for f in $(gh release view ci-diagnostics --json assets -q '.assets[].name'); do
+            gh release delete-asset ci-diagnostics "$f" -y >/dev/null 2>&1 || true
+          done
+          gh release upload ci-diagnostics "$DIAG"/* --clobber
+
+      - name: Release
+        if: github.event_name == 'push' && steps.sim.outputs.gate == 'ok'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          BETA: ${{ steps.ver.outputs.beta }}
+        run: |
+          notes=ios/release-notes.md
+          gh release create "$TAG" ios/build/YT-Grab.ipa --prerelease --target "$GITHUB_SHA" \
+            --title "YT Grab for iOS 1.0 beta $BETA" --notes-file "$notes"
+          python3 ios/ci/make_source.py "$TAG" "$BETA" ios/build/YT-Grab.ipa > source.json
+          git config user.name "Nichtpino1"
+          git config user.email "287426836+Nichtpio1@users.noreply.github.com"
+          git add source.json
+          git commit -m "SideStore source for $TAG [skip ci]"
+          git push origin HEAD:main

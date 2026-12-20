@@ -1,0 +1,9 @@
+build/
+dist/
+*.spec
+*.log
+yt-grab-log.txt
+yt-grab-settings.json
+icon.ico
+__pycache__/
+ios/build/
