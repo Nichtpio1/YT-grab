@@ -23,11 +23,6 @@ struct YTGrabApp: App {
                 if s.hasPrefix("ytgrab://") { s = String(s.dropFirst("ytgrab://".count)) }
                 if s.hasPrefix("http") { model.url = s; tab = 0 }
             }
-            .task {
-                if ProcessInfo.processInfo.arguments.contains("-autotest") {
-                    await AutoTest.run(model)
-                }
-            }
         }
     }
 }

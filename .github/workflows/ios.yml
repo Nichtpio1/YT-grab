@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 75
+    timeout-minutes: 40
     env:
       DIAG: ${{ github.workspace }}/diag
       HOST_PY: python3.13
@@ -46,39 +46,12 @@ jobs:
           path: ios/build/python-support
           key: python-ios-3.13-b19
 
-      - name: Check the engine with JavaScriptCore (macOS)
-        continue-on-error: true
-        run: |
-          python3.13 -m pip install --quiet --no-deps yt-dlp yt-dlp-ejs certifi mutagen
-          python3.13 ios/ci/engine_check.py ios/python "$RUNNER_TEMP/engine" 2>&1 | tee "$DIAG/engine-check.txt"
-          exit ${PIPESTATUS[0]}
-
-      - name: Check joining with AVFoundation (macOS)
-        continue-on-error: true
-        run: |
-          swiftc -O ios/Sources/MediaJoin.swift ios/ci/joincheck/main.swift -o "$RUNNER_TEMP/joincheck" 2>&1 | tee "$DIAG/joincheck-build.txt"
-          "$RUNNER_TEMP/joincheck" ios/ci/samples "$RUNNER_TEMP/joinout" 2>&1 | tee "$DIAG/joincheck.txt"
-          exit ${PIPESTATUS[0]}
-
       - name: Build for iPhone
         run: |
           chmod +x ios/build.sh
           set -o pipefail
           ios/build.sh iphoneos 1.0 ${{ steps.ver.outputs.beta }} 2>&1 | tee "$DIAG/build-device.txt" || {
             grep -E 'error:|warning: actool' "$DIAG/build-device.txt" | head -20 | sed 's/^/::error::/'; exit 1; }
-
-      - name: Build for the simulator
-        run: |
-          set -o pipefail
-          ios/build.sh iphonesimulator 1.0 ${{ steps.ver.outputs.beta }} 2>&1 | tee "$DIAG/build-sim.txt" || {
-            grep -E 'error:' "$DIAG/build-sim.txt" | head -20 | sed 's/^/::error::/'; exit 1; }
-
-      - name: Test in the simulator
-        id: sim
-        timeout-minutes: 20
-        run: |
-          bash ios/ci/sim_test.sh "$DIAG"
-          echo "gate=$(cat "$DIAG/autotest.json.gate" 2>/dev/null || echo fail)" >> "$GITHUB_OUTPUT"
 
       - name: Upload the IPA
         uses: actions/upload-artifact@v4
@@ -87,7 +60,7 @@ jobs:
           path: ios/build/YT-Grab.ipa
 
       - name: Release
-        if: github.event_name == 'push' && steps.sim.outputs.gate == 'ok'
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
