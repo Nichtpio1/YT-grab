@@ -86,10 +86,10 @@ enum MediaJoin {
         var starts: [Double] = []
         var instructions: [AVMutableVideoCompositionInstruction] = []
         let sameLayout = parts.allSatisfy { $0.size == first.size && $0.transform == first.transform }
-        // output frame: the largest part, capped at 1920 wide, kept even
-        let maxW = min(parts.map(\.size.width).max() ?? 1280, 1920)
-        let maxH = parts.map { $0.size.height * min(1, maxW / max($0.size.width, 1)) }.max() ?? 720
-        let render = CGSize(width: (maxW / 2).rounded() * 2, height: (maxH / 2).rounded() * 2)
+        // output frame: the first part's shape, at most 1920 on its long side, kept even
+        let fit = min(1, 1920 / max(first.size.width, first.size.height, 1))
+        let render = CGSize(width: (first.size.width * fit / 2).rounded() * 2,
+                            height: (first.size.height * fit / 2).rounded() * 2)
 
         for p in parts {
             starts.append(cursor.seconds)

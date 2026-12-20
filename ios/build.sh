@@ -41,7 +41,14 @@ else
   PLIST_PLATFORM=iPhoneSimulator
 fi
 [ -d "$SLICE/Python.framework" ] || { echo "error: no Python.framework in $SLICE"; find "$XCF" -maxdepth 3 | head -40; exit 1; }
-STDLIB_SRC=$(ls -d "$SLICE"/lib/python$PY_VER 2>/dev/null || ls -d "$SLICE"/Python.framework/lib/python$PY_VER)
+echo "Support package layout:"; find "$SUPPORT" -maxdepth 4 -type d | grep -v '/Headers/\|/include/\|/encodings\|/site-packages/' | sed "s|$SUPPORT/||" | head -60
+# compiled modules are per slice; the pure-Python stdlib may be inside the slice or shared
+DYNLOAD=$(find "$SLICE" -type d -name lib-dynload | head -1)
+OS_PY=$(find "$SLICE" -name os.py -path "*python$PY_VER/os.py" | head -1)
+[ -n "$OS_PY" ] || OS_PY=$(find "$SUPPORT" -name os.py -path "*python$PY_VER/os.py" | head -1)
+[ -n "$OS_PY" ] && [ -n "$DYNLOAD" ] || { echo "error: stdlib not found (os.py: '$OS_PY', lib-dynload: '$DYNLOAD')"; exit 1; }
+STDLIB_SRC=$(dirname "$OS_PY")
+echo "stdlib: ${STDLIB_SRC#$SUPPORT/}   compiled modules: ${DYNLOAD#$SUPPORT/}"
 SDK=$(xcrun --sdk "$PLATFORM" --show-sdk-path)
 OUT="$B/$PLATFORM"
 APP="$OUT/YTGrab.app"
@@ -94,12 +101,16 @@ plutil -lint "$APP/Info.plist"
 step "Embedding Python"
 cp -R "$SLICE/Python.framework" "$APP/Frameworks/"
 rm -rf "$APP/Frameworks/Python.framework/Headers" "$APP/Frameworks/Python.framework/include"
-mkdir -p "$APP/python/lib"
+mkdir -p "$APP/python/lib/python$PY_VER"
 rsync -a --delete \
   --exclude test --exclude tests --exclude idlelib --exclude tkinter --exclude turtledemo \
   --exclude ensurepip --exclude lib2to3 --exclude pydoc_data --exclude '__pycache__' \
   --exclude 'config-*' --exclude '_test*.so' --exclude 'xxlimited*' --exclude '_xx*' --exclude '_ctypes_test*' \
-  "$STDLIB_SRC" "$APP/python/lib/"
+  --exclude lib-dynload "$STDLIB_SRC/" "$APP/python/lib/python$PY_VER/"
+mkdir -p "$APP/python/lib/python$PY_VER/lib-dynload"
+rsync -a --exclude '_test*.so' --exclude 'xxlimited*' --exclude '_xx*' --exclude '_ctypes_test*' \
+  "$DYNLOAD/" "$APP/python/lib/python$PY_VER/lib-dynload/"
+ls "$APP/python/lib/python$PY_VER" | head -5; ls "$APP/python/lib/python$PY_VER/lib-dynload" | wc -l
 mkdir -p "$APP/app"
 cp "$ROOT/python/ytgrab_ios.py" "$APP/app/"
 
