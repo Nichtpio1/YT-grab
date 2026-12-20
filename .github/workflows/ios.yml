@@ -86,21 +86,6 @@ jobs:
           name: YT-Grab-ipa
           path: ios/build/YT-Grab.ipa
 
-      - name: Publish diagnostics
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "result: ${{ job.status }}" >> "$DIAG/run.txt"
-          cp ios/build/YT-Grab.ipa "$DIAG/" 2>/dev/null || true
-          gh release view ci-diagnostics >/dev/null 2>&1 || \
-            gh release create ci-diagnostics --prerelease --target main --title "CI diagnostics" \
-              --notes "Logs and screenshots of the latest iOS build. Not a release: use the newest v1.0b* release."
-          for f in $(gh release view ci-diagnostics --json assets -q '.assets[].name'); do
-            gh release delete-asset ci-diagnostics "$f" -y >/dev/null 2>&1 || true
-          done
-          gh release upload ci-diagnostics "$DIAG"/* --clobber
-
       - name: Release
         if: github.event_name == 'push' && steps.sim.outputs.gate == 'ok'
         env:
@@ -117,3 +102,22 @@ jobs:
           git add source.json
           git commit -m "SideStore source for $TAG [skip ci]"
           git push origin HEAD:main
+
+      - name: Publish diagnostics
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "result: ${{ job.status }}" >> "$DIAG/run.txt"
+          cp ios/build/YT-Grab.ipa "$DIAG/" 2>/dev/null || true
+          gh release view ci-diagnostics >/dev/null 2>&1 || \
+            gh release create ci-diagnostics --prerelease --target main --title "CI diagnostics" \
+              --notes "Logs and screenshots of the latest iOS build. Not a release: use the newest v1.0b* release."
+          for f in $(gh release view ci-diagnostics --json assets -q '.assets[].name'); do
+            gh release delete-asset ci-diagnostics "$f" -y >/dev/null 2>&1 || true
+          done
+          # one by one: GitHub refuses empty files and folders, and one bad file must not hide the rest
+          for f in "$DIAG"/*; do
+            [ -f "$f" ] && [ -s "$f" ] || continue
+            gh release upload ci-diagnostics "$f" --clobber || echo "::warning::could not upload $(basename "$f")"
+          done
